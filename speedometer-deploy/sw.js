@@ -1,0 +1,36 @@
+const CACHE_PREFIX = "speedometer-ways-";
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CORE_ASSETS = [
+  "/", "/manifest.json", "/styles.css", "/transport.js", "/walking.js", "/app.js",
+  "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(CORE_ASSETS.map((path) => new Request(path, { cache: "reload" })));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+      .map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  const page = request.mode === "navigate" && (url.pathname === "/" || url.pathname === "/index.html");
+  if (!page && !CORE_ASSETS.includes(url.pathname)) return;
+
+  event.respondWith(fetch(request).catch(async () => {
+    const cache = await caches.open(CACHE_NAME);
+    return await cache.match(page ? "/" : request) || Response.error();
+  }));
+});
